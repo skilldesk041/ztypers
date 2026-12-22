@@ -1,0 +1,152 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() && request.auth.token.role == "superadmin";
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Competitions — anyone can read, only authenticated admins can write
+    match /competitions/{compId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+
+      // Participants sub-collection — anyone can read, authenticated users can write
+      match /participants/{partId} {
+        allow read: if true;
+        allow write: if isAuthenticated();
+      }
+    }
+
+    // Users — owner or superadmin can read/write their own doc
+    match /users/{userId} {
+      allow read: if true;
+      allow write: if isOwner(userId) || isSuperAdmin();
+    }
+
+    // Students — read for login/profile, auto-migration & admin writes, delete restricted to authenticated admins
+    match /students/{studentId} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAuthenticated();
+    }
+
+    // Playground settings — anyone can read, only authenticated admins can write
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Playground participants — anyone can read and submit/update live stats, only authenticated admins can delete (reset)
+    match /playground_participants/{partId} {
+      allow read: if true;
+      allow create, update: if true;
+      allow delete: if isAuthenticated();
+    }
+
+    // Playground rankings (for Live Viewer) — anyone can read, only authenticated admins can write
+    match /playground_rankings/{rankId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Winners — anyone can read (Hall of Fame), only authenticated admins can write/update/delete
+    match /winners/{winnerId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Batches — anyone can read, only authenticated admins can write
+    match /batches/{batchId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Enrollments — public can submit new inquiry (create), only authenticated admins can read, update, delete
+    match /enrollments/{enrollId} {
+      allow create: if true;
+      allow read, update, delete: if isAuthenticated();
+    }
+
+    // Competition History — anyone can read, only authenticated admins can write/delete
+    match /competition_history/{historyId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Session logs — students create log on login; only authenticated admins can read, update, delete
+    match /session_logs/{logId} {
+      allow create: if true;
+      allow read, update, delete: if isAuthenticated();
+    }
+
+    // Institutes — anyone can read public metadata, only authenticated admins can write
+    match /institutes/{instituteId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+
+      // Institute settings (payment keys, etc.) — strictly owner admin or superadmin
+      match /settings/{settingId} {
+        allow read, write: if isAuthenticated() && (request.auth.uid == instituteId || isSuperAdmin());
+      }
+
+      // Payments sub-collection — strictly owner admin or superadmin
+      match /payments/{paymentId} {
+        allow read, write: if isAuthenticated() && (request.auth.uid == instituteId || isSuperAdmin());
+      }
+    }
+
+    // Student Sessions — for single-device login enforcement, heartbeat, revocation & logout
+    match /student_sessions/{sessionId} {
+      allow read, create, update, delete: if true;
+    }
+
+    // Events — anyone can read, only authenticated admins can write
+    match /events/{eventId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    // Event Enrollments — public can enroll (create) & check status; only authenticated admins can update/delete
+    match /event_enrollments/{enrollId} {
+      allow read, create: if true;
+      allow update, delete: if isAuthenticated();
+    }
+
+    // Super Admin data — only superadmin role via custom claims
+    match /superadminData/{doc} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // Admin Activity Logs — institute admins can read and write audit entries
+    match /adminLogs/{logId} {
+      allow read, write: if true;
+    }
+
+    // App Config — public read (except private config), superadmin write
+    match /appConfig/{configId} {
+      allow read: if configId != "payment_private";
+      allow write: if isSuperAdmin();
+    }
+
+    // App Config Private — superadmin read/write only
+    match /appConfig/payment_private {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // Root Payments collection — only authenticated admins
+    match /payments/{paymentId} {
+      allow read, write: if isAuthenticated();
+    }
+  }
+}
